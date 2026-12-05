@@ -12,12 +12,14 @@ REQUIRE_SUPABASE = os.getenv("REQUIRE_SUPABASE", "false").strip().lower() in ("t
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
-# If using postgresql URI format from some providers (postgres:// -> postgresql://)
+# If using postgresql URI format from some providers (postgres:// -> postgresql+psycopg://)
 if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 
 is_production = APP_ENV in ("production", "prod")
-is_postgres = DATABASE_URL.startswith("postgresql://")
+is_postgres = DATABASE_URL.startswith("postgresql")
 
 # Production safety guard: Strictly disallow silent SQLite fallback in production or when REQUIRE_SUPABASE=true
 if is_production or REQUIRE_SUPABASE:
