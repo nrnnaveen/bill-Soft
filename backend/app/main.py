@@ -77,7 +77,7 @@ def health_check():
     from .database import get_database_status
     db_stat = get_database_status()
     return {
+        **db_stat,
         "status": "healthy" if db_stat["connected"] else "degraded",
         "service": "Shop Billing & Inventory API",
-        **db_stat
     }

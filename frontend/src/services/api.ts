@@ -468,8 +468,16 @@ export const api = {
 
   async healthCheck(): Promise<boolean> {
     try {
-      const res = await apiClient.get('/health', { timeout: 3000 });
-      return res.status === 200 && res.data && typeof res.data === 'object' && (res.data.status === 'healthy' || res.data.status === 'degraded');
+      const res = await apiClient.get('/health', { timeout: 5000 });
+      return (
+        res.status === 200 &&
+        res.data &&
+        typeof res.data === 'object' &&
+        (res.data.status === 'healthy' ||
+          res.data.status === 'connected' ||
+          res.data.status === 'degraded' ||
+          res.data.connected === true)
+      );
     } catch {
       return false;
     }
