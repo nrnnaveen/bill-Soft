@@ -120,11 +120,47 @@ class SyncEngine {
           .filter(it => it.op_type === 'CREATE_INVOICE')
           .map(it => it.payload);
 
+        const stockAdjustments = pendingOutbox
+          .filter(it => it.op_type === 'ADJUST_STOCK')
+          .map(it => ({
+            product_id: it.payload.product_id,
+            adjustment_type: it.payload.adjustment_type || 'RESTOCK',
+            quantity: it.payload.quantity,
+            notes: it.payload.notes,
+          }));
+
+        const newProducts = pendingOutbox
+          .filter(it => it.op_type === 'CREATE_PRODUCT')
+          .map(it => ({
+            code: it.payload.code,
+            name: it.payload.name,
+            unit: it.payload.unit,
+            selling_price: it.payload.selling_price,
+            gst_rate: it.payload.gst_rate,
+            stock_quantity: it.payload.stock_quantity,
+          }));
+
+        // Apply offline product edits first if any
+        const productEdits = pendingOutbox.filter(it => it.op_type === 'UPDATE_PRODUCT');
+        for (const editItem of productEdits) {
+          try {
+            await api.updateProduct(editItem.payload.id, {
+              code: editItem.payload.code,
+              name: editItem.payload.name,
+              unit: editItem.payload.unit,
+              selling_price: editItem.payload.selling_price,
+              gst_rate: editItem.payload.gst_rate,
+            });
+          } catch (editErr) {
+            console.warn('Could not sync offline product edit:', editErr);
+          }
+        }
+
         const pushRes = await api.syncPush({
           device_id: this.deviceId,
           invoices: invoicePayloads,
-          stock_adjustments: [],
-          products: [],
+          stock_adjustments: stockAdjustments,
+          products: newProducts,
         });
 
         // Mark synced invoices locally in Dexie database

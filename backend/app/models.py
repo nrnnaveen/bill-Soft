@@ -21,6 +21,7 @@ class Product(Base):
     __tablename__ = "products"
 
     id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(String(64), index=True, nullable=True)
     code = Column(String(50), unique=True, index=True, nullable=False)
     name = Column(String(200), index=True, nullable=False)
     unit = Column(String(50), nullable=False, default="Nos")
@@ -38,6 +39,7 @@ class Invoice(Base):
     __tablename__ = "invoices"
 
     id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(String(64), index=True, nullable=True)
     invoice_number = Column(String(50), unique=True, index=True, nullable=False)
     invoice_date = Column(DateTime, default=get_utc_now, nullable=False)
     payment_mode = Column(String(50), default="Cash")  # Cash, UPI, Card, Net Banking, Cheque
@@ -92,6 +94,7 @@ class StockMovement(Base):
     __tablename__ = "stock_movements"
 
     id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(String(64), index=True, nullable=True)
     product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
     invoice_id = Column(Integer, ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True)
     movement_type = Column(String(50), nullable=False)  # "SALE", "RESTOCK", "ADJUSTMENT", "INITIAL"
@@ -107,7 +110,8 @@ class StockMovement(Base):
 class ShopSettings(Base):
     __tablename__ = "shop_settings"
 
-    id = Column(Integer, primary_key=True, default=1)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    owner_id = Column(String(64), unique=True, index=True, nullable=True)
     shop_name = Column(String(255), nullable=False, default="K.N. 181. Kanyakumari Mahathma Gandhi Human Resource Management & Skill Development Co-operative Society Ltd.")
     address = Column(Text, nullable=False, default="12-145, 142G/1, S.A. Complex, Pampanvilai Road, Asaripallam-629201, Kanyakumari Dist.")
     gstin = Column(String(50), nullable=True, default="33AAKAK0961H1ZP")
@@ -121,4 +125,19 @@ class ShopSettings(Base):
     default_terms = Column(Text, nullable=False, default="1. Goods once sold will not be taken back.\n2. Any damages during Transport, report immediate in front of Driver / Delivery Person.\n3. Warranty norms as per the product with guide.")
     seal_image_path = Column(String(255), nullable=True)
     default_is_gst = Column(Boolean, default=True)
+    updated_at = Column(DateTime, default=get_utc_now, onupdate=get_utc_now)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    full_name = Column(String(120), nullable=False)
+    username = Column(String(80), unique=True, index=True, nullable=False)
+    email = Column(String(120), unique=True, index=True, nullable=True)
+    phone = Column(String(30), nullable=True)
+    password_hash = Column(String(255), nullable=False)
+    role = Column(String(30), nullable=False, default="owner")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=get_utc_now)
     updated_at = Column(DateTime, default=get_utc_now, onupdate=get_utc_now)

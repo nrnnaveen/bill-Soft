@@ -1,19 +1,26 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Response
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import ShopSettings
 from ..schemas import ShopSettingsUpdate, ShopSettingsOut
+from ..services.auth_service import AuthenticatedIdentity, get_current_identity
 from ..services.storage_service import upload_seal, get_seal_bytes
 
 router = APIRouter(prefix="/api/settings", tags=["Settings"])
 
 
-def get_or_create_settings(db: Session) -> ShopSettings:
-    settings = db.query(ShopSettings).filter(ShopSettings.id == 1).first()
+def get_or_create_settings(db: Session, owner_id: Optional[str] = None) -> ShopSettings:
+    q = db.query(ShopSettings)
+    if owner_id is not None:
+        q = q.filter(ShopSettings.owner_id == owner_id)
+    else:
+        q = q.filter(ShopSettings.owner_id.is_(None))
+    settings = q.first()
     if not settings:
         settings = ShopSettings(
-            id=1,
+            owner_id=owner_id,
             shop_name="K.N. 181. Kanyakumari Mahathma Gandhi Human Resource Management & Skill Development Co-operative Society Ltd.",
             address="12-145, 142G/1, S.A. Complex, Pampanvilai Road, Asaripallam-629201, Kanyakumari Dist.",
             gstin="33AAKAK0961H1ZP",
@@ -35,16 +42,20 @@ def get_or_create_settings(db: Session) -> ShopSettings:
 
 
 @router.get("", response_model=ShopSettingsOut)
-def get_settings(db: Session = Depends(get_db)):
-    return get_or_create_settings(db)
+def get_settings(
+    db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
+):
+    return get_or_create_settings(db, owner_id=identity.auth_uid)
 
 
 @router.put("", response_model=ShopSettingsOut)
 def update_settings(
     settings_in: ShopSettingsUpdate,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    settings = get_or_create_settings(db)
+    settings = get_or_create_settings(db, owner_id=identity.auth_uid)
     data = settings_in.model_dump(exclude_unset=True)
     for key, value in data.items():
         if value is not None:
@@ -58,6 +69,7 @@ def update_settings(
 async def upload_seal_image(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
     # Validate content type
     allowed_types = ["image/png", "image/jpeg", "image/jpg", "image/webp"]
@@ -82,7 +94,7 @@ async def upload_seal_image(
             detail="Uploaded file is not a valid image format (PNG, JPEG, or WEBP required)."
         )
 
-    settings = get_or_create_settings(db)
+    settings = get_or_create_settings(db, owner_id=identity.auth_uid)
 
     # Store via storage service (Supabase private bucket or persistent local storage)
     storage_path = upload_seal(
@@ -98,8 +110,11 @@ async def upload_seal_image(
 
 
 @router.delete("/seal", response_model=ShopSettingsOut)
-def delete_seal_image(db: Session = Depends(get_db)):
-    settings = get_or_create_settings(db)
+def delete_seal_image(
+    db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
+):
+    settings = get_or_create_settings(db, owner_id=identity.auth_uid)
     settings.seal_image_path = None
     db.commit()
     db.refresh(settings)
@@ -107,12 +122,15 @@ def delete_seal_image(db: Session = Depends(get_db)):
 
 
 @router.get("/seal-image")
-def stream_seal_image(db: Session = Depends(get_db)):
+def stream_seal_image(
+    db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
+):
     """
     Secure proxy endpoint that streams the uploaded authorized seal image.
     Never exposes Supabase private keys or storage credentials to the client.
     """
-    settings = get_or_create_settings(db)
+    settings = get_or_create_settings(db, owner_id=identity.auth_uid)
     if not settings.seal_image_path:
         raise HTTPException(status_code=404, detail="No authorized seal uploaded.")
 
@@ -125,7 +143,10 @@ def stream_seal_image(db: Session = Depends(get_db)):
 
 
 @router.post("/backup")
-def trigger_backup(db: Session = Depends(get_db)):
+def trigger_backup(
+    db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
+):
     """
     Triggers automated backup of database tables and authorized seal image.
     """

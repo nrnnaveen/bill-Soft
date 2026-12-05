@@ -17,7 +17,7 @@ from .billing_service import create_invoice_transactional
 from .stock_service import record_movement
 
 
-def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
+def process_push(db: Session, request: SyncPushRequest, owner_id: str | None = None) -> SyncPushResponse:
     synced_invoices = []
     conflicts: List[ConflictReport] = []
     now = datetime.now(timezone.utc)
@@ -32,9 +32,15 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
         for item in inv_in.items:
             prod = None
             if item.product_id:
-                prod = db.query(Product).filter(Product.id == item.product_id).first()
+                pq = db.query(Product).filter(Product.id == item.product_id)
+                if owner_id is not None:
+                    pq = pq.filter(Product.owner_id == owner_id)
+                prod = pq.first()
             elif item.product_code:
-                prod = db.query(Product).filter(Product.code == item.product_code).first()
+                pq = db.query(Product).filter(Product.code == item.product_code)
+                if owner_id is not None:
+                    pq = pq.filter(Product.owner_id == owner_id)
+                prod = pq.first()
 
             if prod and prod.stock_quantity < item.quantity:
                 conflicts.append(
@@ -54,7 +60,12 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
 
         try:
             # Atomic invoice creation allowing negative stock for offline sales records
-            invoice = create_invoice_transactional(db, inv_in, allow_negative_stock=True)
+            invoice = create_invoice_transactional(
+                db,
+                inv_in,
+                allow_negative_stock=True,
+                owner_id=owner_id,
+            )
             synced_invoices.append({
                 "client_uuid": client_uuid,
                 "offline_invoice_number": inv_in.offline_invoice_number,
@@ -74,7 +85,10 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
 
     # 2. Process Offline Stock Adjustments
     for adj in request.stock_adjustments:
-        prod = db.query(Product).filter(Product.id == adj.product_id).first()
+        pq = db.query(Product).filter(Product.id == adj.product_id)
+        if owner_id is not None:
+            pq = pq.filter(Product.owner_id == owner_id)
+        prod = pq.first()
         if prod:
             prod.stock_quantity = max(0.0, round(prod.stock_quantity + adj.quantity, 2))
             record_movement(
@@ -84,12 +98,16 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
                 quantity=adj.quantity,
                 balance_after=prod.stock_quantity,
                 notes=adj.notes or f"Offline stock adjustment from device {request.device_id}",
+                owner_id=owner_id,
             )
             db.commit()
 
     # 3. Process Offline Added Products
     for prod_in in request.products:
-        existing = db.query(Product).filter(Product.code == prod_in.code).first()
+        pq = db.query(Product).filter(Product.code == prod_in.code)
+        if owner_id is not None:
+            pq = pq.filter(Product.owner_id == owner_id)
+        existing = pq.first()
         if existing:
             conflicts.append(
                 ConflictReport(
@@ -104,6 +122,7 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
             )
         else:
             new_prod = Product(
+                owner_id=owner_id,
                 code=prod_in.code,
                 name=prod_in.name,
                 unit=prod_in.unit,
@@ -121,7 +140,9 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
                 quantity=new_prod.stock_quantity,
                 balance_after=new_prod.stock_quantity,
                 notes=f"Created offline on device {request.device_id}",
+                owner_id=owner_id,
             )
+            db.commit()
 
     return SyncPushResponse(
         success=True,
@@ -132,18 +153,29 @@ def process_push(db: Session, request: SyncPushRequest) -> SyncPushResponse:
     )
 
 
-def process_pull(db: Session) -> SyncPullResponse:
+def process_pull(db: Session, owner_id: str | None = None) -> SyncPullResponse:
     now = datetime.now(timezone.utc)
-    products = db.query(Product).filter(Product.is_active == True).order_by(Product.name).all()
+    pq = db.query(Product).filter(Product.is_active == True)
+    if owner_id is not None:
+        pq = pq.filter(Product.owner_id == owner_id)
+    products = pq.order_by(Product.name).all()
     
-    settings = db.query(ShopSettings).filter(ShopSettings.id == 1).first()
+    sq = db.query(ShopSettings)
+    if owner_id is not None:
+        sq = sq.filter(ShopSettings.owner_id == owner_id)
+    else:
+        sq = sq.filter(ShopSettings.owner_id.is_(None))
+    settings = sq.first()
     if not settings:
-        settings = ShopSettings(id=1)
+        settings = ShopSettings(owner_id=owner_id)
         db.add(settings)
         db.commit()
         db.refresh(settings)
 
-    invoices = db.query(Invoice).order_by(Invoice.created_at.desc()).limit(100).all()
+    iq = db.query(Invoice)
+    if owner_id is not None:
+        iq = iq.filter(Invoice.owner_id == owner_id)
+    invoices = iq.order_by(Invoice.created_at.desc()).limit(100).all()
     invoice_summaries = [
         InvoiceSummaryOut(
             id=inv.id,

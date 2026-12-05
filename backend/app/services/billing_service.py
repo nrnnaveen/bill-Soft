@@ -1,4 +1,5 @@
 import math
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
@@ -6,6 +7,14 @@ from fastapi import HTTPException
 from ..models import Product, Invoice, InvoiceItem, ShopSettings
 from ..schemas import InvoiceCreate
 from .stock_service import record_movement
+
+
+def _d2(val: float | int | Decimal) -> Decimal:
+    return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _f2(val: Decimal) -> float:
+    return float(val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def number_to_words_indian(num: float) -> str:
@@ -86,7 +95,8 @@ def number_to_words_indian(num: float) -> str:
 def create_invoice_transactional(
     db: Session, 
     invoice_in: InvoiceCreate, 
-    allow_negative_stock: bool = False
+    allow_negative_stock: bool = False,
+    owner_id: Optional[str] = None,
 ) -> Invoice:
     """
     Creates an invoice and deducts stock in a single atomic database transaction.
@@ -97,17 +107,25 @@ def create_invoice_transactional(
     if not invoice_in.items:
         raise HTTPException(status_code=400, detail="Cannot generate bill with empty item list.")
 
-    # 0. Check idempotent replay via client_uuid
+    # 0. Check idempotent replay via client_uuid (scoped to owner_id)
     if invoice_in.client_uuid:
-        existing = db.query(Invoice).filter(Invoice.client_uuid == invoice_in.client_uuid).first()
+        q = db.query(Invoice).filter(Invoice.client_uuid == invoice_in.client_uuid)
+        if owner_id is not None:
+            q = q.filter(Invoice.owner_id == owner_id)
+        existing = q.first()
         if existing:
             return existing
 
     try:
-        # 1. Fetch shop settings to get invoice numbering and terms
-        settings = db.query(ShopSettings).filter(ShopSettings.id == 1).with_for_update().first()
+        # 1. Fetch shop settings for this owner to get invoice numbering and terms
+        sq = db.query(ShopSettings)
+        if owner_id is not None:
+            sq = sq.filter(ShopSettings.owner_id == owner_id)
+        else:
+            sq = sq.filter(ShopSettings.owner_id.is_(None))
+        settings = sq.with_for_update().first()
         if not settings:
-            settings = ShopSettings(id=1)
+            settings = ShopSettings(owner_id=owner_id)
             db.add(settings)
             db.flush()
 
@@ -135,7 +153,10 @@ def create_invoice_transactional(
         product_cache = {}
         for item in invoice_in.items:
             if item.product_id:
-                product = db.query(Product).filter(Product.id == item.product_id).with_for_update().first()
+                pq = db.query(Product).filter(Product.id == item.product_id)
+                if owner_id is not None:
+                    pq = pq.filter(Product.owner_id == owner_id)
+                product = pq.with_for_update().first()
                 if not product:
                     raise HTTPException(status_code=404, detail=f"Product ID {item.product_id} not found.")
                 if not product.is_active:
@@ -153,7 +174,10 @@ def create_invoice_transactional(
                 product_cache[item.product_id] = product
             else:
                 # In case an item is added by code without product_id
-                product = db.query(Product).filter(Product.code == item.product_code).with_for_update().first()
+                pq = db.query(Product).filter(Product.code == item.product_code)
+                if owner_id is not None:
+                    pq = pq.filter(Product.owner_id == owner_id)
+                product = pq.with_for_update().first()
                 if product:
                     if not product.is_active:
                         raise HTTPException(status_code=400, detail=f"Product {product.name} ({product.code}) is inactive.")
@@ -189,87 +213,89 @@ def create_invoice_transactional(
 
         is_gst = invoice_in.is_gst_bill
 
-        # Calculate gross subtotal to apportion discount proportionally
-        gross_subtotal = sum(round(item.unit_price * item.quantity, 2) for item in invoice_in.items)
-        discount_amount = round(min(max(0.0, invoice_in.discount_amount or 0.0), gross_subtotal), 2)
+        # Calculate gross subtotal to apportion discount proportionally using Decimal arithmetic
+        gross_subtotal = sum((_d2(item.unit_price) * Decimal(str(item.quantity))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) for item in invoice_in.items)
+        discount_dec = min(max(Decimal("0.00"), _d2(invoice_in.discount_amount or 0.0)), gross_subtotal)
+        discount_amount = _f2(discount_dec)
 
         # 1. First pass: compute each item's gross, discount, and initial goods taxable amount
         goods_taxable_items = []
-        allocated_discount = 0.0
-        goods_subtotal = 0.0
+        allocated_discount = Decimal("0.00")
+        goods_subtotal_dec = Decimal("0.00")
 
         for i, item in enumerate(invoice_in.items):
-            unit_price = round(item.unit_price, 2)
-            quantity = round(item.quantity, 2)
-            item_gross = round(unit_price * quantity, 2)
+            unit_price_dec = _d2(item.unit_price)
+            qty_dec = Decimal(str(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            item_gross_dec = (unit_price_dec * qty_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
             # Proportional discount deduction before GST (Section 15(3) CGST Act)
-            if discount_amount > 0 and gross_subtotal > 0:
+            if discount_dec > Decimal("0.00") and gross_subtotal > Decimal("0.00"):
                 if i == len(invoice_in.items) - 1:
-                    item_discount = round(discount_amount - allocated_discount, 2)
+                    item_discount_dec = (discount_dec - allocated_discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 else:
-                    item_discount = round((item_gross / gross_subtotal) * discount_amount, 2)
-                    allocated_discount += item_discount
+                    item_discount_dec = ((item_gross_dec / gross_subtotal) * discount_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    allocated_discount += item_discount_dec
             else:
-                item_discount = 0.0
+                item_discount_dec = Decimal("0.00")
 
-            taxable_base = round(max(0.0, item_gross - item_discount), 2)
-            goods_subtotal += taxable_base
+            taxable_base_dec = max(Decimal("0.00"), (item_gross_dec - item_discount_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            goods_subtotal_dec += taxable_base_dec
             goods_taxable_items.append({
                 "item": item,
-                "unit_price": unit_price,
-                "quantity": quantity,
-                "item_gross": item_gross,
-                "item_discount": item_discount,
-                "taxable_base": taxable_base,
+                "unit_price": _f2(unit_price_dec),
+                "quantity": _f2(qty_dec),
+                "item_gross": _f2(item_gross_dec),
+                "item_discount": _f2(item_discount_dec),
+                "taxable_base_dec": taxable_base_dec,
             })
 
-        goods_subtotal = round(goods_subtotal, 2)
-        transport = round(invoice_in.transport_charges or 0.0, 2)
+        goods_subtotal_dec = goods_subtotal_dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        transport_dec = _d2(invoice_in.transport_charges or 0.0)
+        transport = _f2(transport_dec)
 
         # 2. Second pass: Apportion transport charges as incidental expenses into taxable value (Section 15(2)(c) CGST Act)
-        allocated_transport = 0.0
-        total_cgst = 0.0
-        total_sgst = 0.0
-        total_igst = 0.0
+        allocated_transport = Decimal("0.00")
+        total_cgst_dec = Decimal("0.00")
+        total_sgst_dec = Decimal("0.00")
+        total_igst_dec = Decimal("0.00")
         invoice_items_models = []
 
         for i, entry in enumerate(goods_taxable_items):
             item = entry["item"]
-            taxable_base = entry["taxable_base"]
+            taxable_base_dec = entry["taxable_base_dec"]
 
-            if is_gst and transport > 0 and goods_subtotal > 0:
+            if is_gst and transport_dec > Decimal("0.00") and goods_subtotal_dec > Decimal("0.00"):
                 if i == len(goods_taxable_items) - 1:
-                    item_transport = round(transport - allocated_transport, 2)
+                    item_transport_dec = (transport_dec - allocated_transport).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 else:
-                    item_transport = round((taxable_base / goods_subtotal) * transport, 2)
-                    allocated_transport += item_transport
+                    item_transport_dec = ((taxable_base_dec / goods_subtotal_dec) * transport_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    allocated_transport += item_transport_dec
             else:
-                item_transport = 0.0
+                item_transport_dec = Decimal("0.00")
 
             # Effective taxable amount for this item (including incidental transport share per GST composite supply rules)
-            item_effective_taxable = round(taxable_base + item_transport, 2)
+            item_effective_taxable = (taxable_base_dec + item_transport_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
             if is_gst and item.gst_rate > 0:
-                gst_pct = float(item.gst_rate)
+                gst_pct = Decimal(str(item.gst_rate))
                 if is_interstate:
-                    cgst = 0.0
-                    sgst = 0.0
-                    igst = round(item_effective_taxable * (gst_pct / 100.0), 2)
+                    cgst_dec = Decimal("0.00")
+                    sgst_dec = Decimal("0.00")
+                    igst_dec = (item_effective_taxable * (gst_pct / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 else:
-                    half_rate = gst_pct / 2.0
-                    cgst = round(item_effective_taxable * (half_rate / 100.0), 2)
-                    sgst = round(item_effective_taxable * (half_rate / 100.0), 2)
-                    igst = 0.0
+                    half_rate = gst_pct / Decimal("2")
+                    cgst_dec = (item_effective_taxable * (half_rate / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    sgst_dec = (item_effective_taxable * (half_rate / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    igst_dec = Decimal("0.00")
             else:
-                cgst = 0.0
-                sgst = 0.0
-                igst = 0.0
+                cgst_dec = Decimal("0.00")
+                sgst_dec = Decimal("0.00")
+                igst_dec = Decimal("0.00")
 
-            item_total = round(taxable_base + item_transport + cgst + sgst + igst, 2)
-            total_cgst += cgst
-            total_sgst += sgst
-            total_igst += igst
+            item_total_dec = (taxable_base_dec + item_transport_dec + cgst_dec + sgst_dec + igst_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            total_cgst_dec += cgst_dec
+            total_sgst_dec += sgst_dec
+            total_igst_dec += igst_dec
 
             inv_item = InvoiceItem(
                 product_id=item.product_id,
@@ -279,26 +305,32 @@ def create_invoice_transactional(
                 quantity=entry["quantity"],
                 unit_price=entry["unit_price"],
                 gst_rate=item.gst_rate if is_gst else 0.0,
-                taxable_amount=taxable_base,
-                cgst_amount=cgst,
-                sgst_amount=sgst,
-                igst_amount=igst,
-                total_amount=item_total,
+                taxable_amount=_f2(taxable_base_dec),
+                cgst_amount=_f2(cgst_dec),
+                sgst_amount=_f2(sgst_dec),
+                igst_amount=_f2(igst_dec),
+                total_amount=_f2(item_total_dec),
             )
             invoice_items_models.append(inv_item)
 
-        subtotal = goods_subtotal
-        total_cgst = round(total_cgst, 2)
-        total_sgst = round(total_sgst, 2)
-        total_igst = round(total_igst, 2)
-        total_tax = round(total_cgst + total_sgst + total_igst, 2) if is_gst else 0.0
-        final_total = round(goods_subtotal + transport + total_tax, 2)
+        subtotal = _f2(goods_subtotal_dec)
+        total_cgst = _f2(total_cgst_dec)
+        total_sgst = _f2(total_sgst_dec)
+        total_igst = _f2(total_igst_dec)
+        total_tax_dec = (total_cgst_dec + total_sgst_dec + total_igst_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if is_gst else Decimal("0.00")
+        total_tax = _f2(total_tax_dec)
+        raw_total_dec = (goods_subtotal_dec + transport_dec + total_tax_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if getattr(invoice_in, "auto_round_off", False):
+            final_total = float(raw_total_dec.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        else:
+            final_total = _f2(raw_total_dec)
         amount_in_words = number_to_words_indian(final_total)
 
         # 4. Construct Invoice instance
         terms = invoice_in.notes_terms if invoice_in.notes_terms else settings.default_terms
 
         invoice = Invoice(
+            owner_id=owner_id,
             invoice_number=invoice_number,
             invoice_date=datetime.now(timezone.utc),
             payment_mode=invoice_in.payment_mode or "Cash",
@@ -343,6 +375,7 @@ def create_invoice_transactional(
                     balance_after=prod.stock_quantity,
                     invoice_id=invoice.id,
                     notes=f"Sold via Invoice {invoice.invoice_number} ({movement_type})",
+                    owner_id=owner_id,
                 )
 
         db.commit()

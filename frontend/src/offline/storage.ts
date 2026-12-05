@@ -76,7 +76,7 @@ export const offlineStorage = {
       await db.products.bulkPut(DEFAULT_INITIAL_PRODUCTS);
       return DEFAULT_INITIAL_PRODUCTS;
     }
-    return local;
+    return local.filter(p => p.is_active !== false);
   },
 
   async setProducts(products: Product[]): Promise<void> {
@@ -111,7 +111,7 @@ export const offlineStorage = {
     const clientUuid = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     await db.outbox.add({
       client_uuid: clientUuid,
-      op_type: 'UPDATE_PRODUCT',
+      op_type: 'CREATE_PRODUCT',
       payload: newProd,
       status: 'pending',
       created_at: now,
@@ -353,7 +353,8 @@ export const offlineStorage = {
     totalSgst = Math.round(totalSgst * 100) / 100;
     totalIgst = Math.round(totalIgst * 100) / 100;
     const totalTax = payload.is_gst_bill ? Math.round((totalCgst + totalSgst + totalIgst) * 100) / 100 : 0;
-    const finalTotal = Math.round((subtotal + totalTax + transport) * 100) / 100;
+    const rawTotal = Math.round((subtotal + totalTax + transport) * 100) / 100;
+    const finalTotal = payload.auto_round_off ? Math.round(rawTotal) : rawTotal;
     const words = numberToWordsIndian(finalTotal);
 
     const clientUuid = `offline-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;

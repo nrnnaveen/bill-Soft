@@ -139,64 +139,64 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onOpenInvoice 
       )}
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Products */}
-        <div className="p-5 rounded-2xl bg-indigo-600 text-white shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-indigo-100 uppercase tracking-wider">
+        <div className="p-4 sm:p-5 rounded-2xl bg-indigo-600 text-white shadow-sm flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-semibold text-indigo-100 uppercase tracking-wider truncate">
               Total Products
             </p>
-            <h3 className="text-3xl font-extrabold mt-1">
+            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
               {isLoading ? '...' : (stats?.total_products || 0)}
             </h3>
           </div>
-          <div className="p-3.5 rounded-2xl bg-white/15 text-white">
-            <Package className="w-6 h-6" />
+          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
+            <Package className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
         </div>
 
         {/* Current Stock */}
-        <div className="p-5 rounded-2xl bg-emerald-600 text-white shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-emerald-100 uppercase tracking-wider">
+        <div className="p-4 sm:p-5 rounded-2xl bg-emerald-600 text-white shadow-sm flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-semibold text-emerald-100 uppercase tracking-wider truncate">
               Current Stock
             </p>
-            <h3 className="text-3xl font-extrabold mt-1">
+            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
               {isLoading ? '...' : (stats?.total_stock_units || 0).toLocaleString()}
             </h3>
           </div>
-          <div className="p-3.5 rounded-2xl bg-white/15 text-white">
-            <Boxes className="w-6 h-6" />
+          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
+            <Boxes className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
         </div>
 
         {/* Today's Sales */}
-        <div className="p-5 rounded-2xl bg-violet-600 text-white shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-violet-100 uppercase tracking-wider">
+        <div className="p-4 sm:p-5 rounded-2xl bg-violet-600 text-white shadow-sm flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-semibold text-violet-100 uppercase tracking-wider truncate">
               Today's Sales
             </p>
-            <h3 className="text-3xl font-extrabold mt-1">
+            <h3 className="text-lg sm:text-3xl font-extrabold mt-1 truncate">
               ₹{isLoading ? '...' : (stats?.today_sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </h3>
           </div>
-          <div className="p-3.5 rounded-2xl bg-white/15 text-white">
-            <IndianRupee className="w-6 h-6" />
+          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
+            <IndianRupee className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
         </div>
 
         {/* Bills Generated Today */}
-        <div className="p-5 rounded-2xl bg-amber-600 text-white shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-amber-100 uppercase tracking-wider">
+        <div className="p-4 sm:p-5 rounded-2xl bg-amber-600 text-white shadow-sm flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-semibold text-amber-100 uppercase tracking-wider truncate">
               Bills Today
             </p>
-            <h3 className="text-3xl font-extrabold mt-1">
+            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
               {isLoading ? '...' : (stats?.today_bills_count || 0)}
             </h3>
           </div>
-          <div className="p-3.5 rounded-2xl bg-white/15 text-white">
-            <Receipt className="w-6 h-6" />
+          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
+            <Receipt className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
         </div>
       </div>
@@ -217,48 +217,90 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onOpenInvoice 
             </button>
           </div>
 
-          <div className="flex-1 overflow-x-auto">
+          <div className="flex-1">
             {stats?.recent_invoices && stats.recent_invoices.length > 0 ? (
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase">
-                    <th className="py-2.5 px-3">Invoice #</th>
-                    <th className="py-2.5 px-3">Customer</th>
-                    <th className="py-2.5 px-3">Mode</th>
-                    <th className="py-2.5 px-3 text-right">Amount</th>
-                    <th className="py-2.5 px-3 text-center">Print</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+              <>
+                {/* Mobile Recent Bills Cards */}
+                <div className="space-y-2.5 sm:hidden">
                   {stats.recent_invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-3 px-3 font-mono font-semibold text-indigo-700">
-                        {inv.invoice_number}
-                      </td>
-                      <td className="py-3 px-3 font-medium text-slate-800">
-                        {inv.customer_name || 'Counter Customer'}
-                      </td>
-                      <td className="py-3 px-3 text-slate-600">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 font-medium text-[10px]">
-                          {inv.payment_mode}
+                    <div
+                      key={inv.id}
+                      className="p-3 rounded-xl border border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-xs text-indigo-700">
+                            {inv.invoice_number}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200/70 font-medium text-[10px] text-slate-700">
+                            {inv.payment_mode}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-xs text-slate-800 truncate mt-0.5">
+                          {inv.customer_name || 'Counter Customer'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <span className="font-bold text-xs text-slate-900 font-mono">
+                          ₹{inv.total_amount.toFixed(2)}
                         </span>
-                      </td>
-                      <td className="py-3 px-3 text-right font-bold text-slate-900">
-                        ₹{inv.total_amount.toFixed(2)}
-                      </td>
-                      <td className="py-3 px-3 text-center">
                         <button
                           onClick={() => handlePrintRecent(inv.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-indigo-600 hover:bg-indigo-50 font-semibold text-xs transition-colors"
+                          className="p-2 rounded-lg bg-indigo-50 text-indigo-600 active:bg-indigo-100"
                           title="Print Bill"
+                          aria-label="Print Bill"
                         >
-                          <Printer className="w-3.5 h-3.5" /> Print
+                          <Printer className="w-4 h-4" />
                         </button>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase">
+                        <th className="py-2.5 px-3">Invoice #</th>
+                        <th className="py-2.5 px-3">Customer</th>
+                        <th className="py-2.5 px-3">Mode</th>
+                        <th className="py-2.5 px-3 text-right">Amount</th>
+                        <th className="py-2.5 px-3 text-center">Print</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {stats.recent_invoices.map((inv) => (
+                        <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3 px-3 font-mono font-semibold text-indigo-700">
+                            {inv.invoice_number}
+                          </td>
+                          <td className="py-3 px-3 font-medium text-slate-800">
+                            {inv.customer_name || 'Counter Customer'}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 font-medium text-[10px]">
+                              {inv.payment_mode}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-right font-bold text-slate-900">
+                            ₹{inv.total_amount.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              onClick={() => handlePrintRecent(inv.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-indigo-600 hover:bg-indigo-50 font-semibold text-xs transition-colors"
+                              title="Print Bill"
+                            >
+                              <Printer className="w-3.5 h-3.5" /> Print
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             ) : (
               <div className="py-12 text-center text-slate-400 text-xs">
                 <ShoppingBag className="w-8 h-8 mx-auto mb-2 text-slate-300" />

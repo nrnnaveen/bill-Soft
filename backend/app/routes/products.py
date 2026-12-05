@@ -6,6 +6,7 @@ from sqlalchemy import or_
 from ..database import get_db
 from ..models import Product, StockMovement
 from ..schemas import ProductCreate, ProductUpdate, ProductOut, ProductRestock, StockMovementOut
+from ..services.auth_service import AuthenticatedIdentity, get_current_identity
 from ..services.stock_service import restock_product, record_movement
 
 router = APIRouter(prefix="/api/products", tags=["Products"])
@@ -16,8 +17,9 @@ def list_products(
     search: Optional[str] = Query(None, description="Search by name or code"),
     active_only: bool = Query(True, description="Filter only active products"),
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    query = db.query(Product)
+    query = db.query(Product).filter(Product.owner_id == identity.auth_uid)
     if active_only:
         query = query.filter(Product.is_active == True)
     if search:
@@ -35,9 +37,13 @@ def list_products(
 def create_product(
     product_in: ProductCreate,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
     code = product_in.code.strip().upper()
-    existing = db.query(Product).filter(Product.code == code).first()
+    existing = db.query(Product).filter(
+        Product.code == code,
+        Product.owner_id == identity.auth_uid,
+    ).first()
     if existing:
         if not existing.is_active:
             # Reactivate
@@ -53,6 +59,7 @@ def create_product(
         raise HTTPException(status_code=400, detail=f"Product with code '{code}' already exists.")
 
     product = Product(
+        owner_id=identity.auth_uid,
         code=code,
         name=product_in.name.strip(),
         unit=product_in.unit.strip() or "Nos",
@@ -73,6 +80,7 @@ def create_product(
             quantity=product.stock_quantity,
             balance_after=product.stock_quantity,
             notes="Initial product stock inventory",
+            owner_id=identity.auth_uid,
         )
 
     db.commit()
@@ -84,8 +92,12 @@ def create_product(
 def get_product(
     product_id: int,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.owner_id == identity.auth_uid,
+    ).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
     return product
@@ -96,15 +108,22 @@ def update_product(
     product_id: int,
     product_in: ProductUpdate,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.owner_id == identity.auth_uid,
+    ).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
 
     if product_in.code is not None:
         new_code = product_in.code.strip().upper()
         if new_code != product.code:
-            existing = db.query(Product).filter(Product.code == new_code).first()
+            existing = db.query(Product).filter(
+                Product.code == new_code,
+                Product.owner_id == identity.auth_uid,
+            ).first()
             if existing and existing.id != product_id:
                 raise HTTPException(status_code=400, detail=f"Product code '{new_code}' is already used.")
             product.code = new_code
@@ -129,6 +148,7 @@ def update_product(
             quantity=diff,
             balance_after=product.stock_quantity,
             notes="Direct inventory adjustment via product edit",
+            owner_id=identity.auth_uid,
         )
 
     db.commit()
@@ -141,12 +161,14 @@ def restock(
     product_id: int,
     restock_in: ProductRestock,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
     return restock_product(
         db=db,
         product_id=product_id,
         quantity=restock_in.quantity,
         notes=restock_in.notes,
+        owner_id=identity.auth_uid,
     )
 
 
@@ -154,8 +176,12 @@ def restock(
 def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.owner_id == identity.auth_uid,
+    ).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
 
@@ -169,14 +195,21 @@ def delete_product(
 def get_product_movements(
     product_id: int,
     db: Session = Depends(get_db),
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.owner_id == identity.auth_uid,
+    ).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
 
     movements = (
         db.query(StockMovement)
-        .filter(StockMovement.product_id == product_id)
+        .filter(
+            StockMovement.product_id == product_id,
+            StockMovement.owner_id == identity.auth_uid,
+        )
         .order_by(StockMovement.created_at.desc())
         .limit(100)
         .all()

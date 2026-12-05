@@ -21,20 +21,22 @@ export const SyncStatusBadge: React.FC = () => {
           <button
             onClick={handleManualSync}
             title="Online and fully synchronized with database. Click to refresh."
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-sm"
           >
             <CheckCircle2 className={`w-3.5 h-3.5 text-emerald-600 ${isSpinning ? 'animate-spin' : ''}`} />
-            <span>Online &amp; Synced</span>
+            <span className="hidden sm:inline">Online &amp; Synced</span>
+            <span className="sm:hidden">Synced</span>
           </button>
         )}
 
         {state === 'offline' && (
           <div
             title="Operating offline. Bills and stock are saved safely in device storage."
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 shadow-sm"
           >
             <WifiOff className="w-3.5 h-3.5 text-amber-600" />
-            <span>Offline (Local Store)</span>
+            <span className="hidden sm:inline">Offline (Local Store)</span>
+            <span className="sm:hidden">Offline</span>
           </div>
         )}
 
@@ -42,10 +44,11 @@ export const SyncStatusBadge: React.FC = () => {
           <button
             onClick={handleManualSync}
             title={`${pendingCount} operation(s) waiting to upload.`}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors shadow-sm"
           >
             <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
-            <span>Syncing ({pendingCount} pending)</span>
+            <span className="hidden sm:inline">Syncing ({pendingCount} pending)</span>
+            <span className="sm:hidden">Sync ({pendingCount})</span>
           </button>
         )}
 
@@ -53,10 +56,11 @@ export const SyncStatusBadge: React.FC = () => {
           <button
             onClick={handleManualSync}
             title="Last synchronization attempt failed. Click to retry now."
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors shadow-sm"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-            <span>Sync Failed (Retry)</span>
+            <span className="hidden sm:inline">Sync Failed (Retry)</span>
+            <span className="sm:hidden">Retry</span>
           </button>
         )}
 

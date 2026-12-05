@@ -8,8 +8,10 @@ import {
   Store,
   X,
   PanelLeftClose,
-  Menu
+  Menu,
+  LogOut
 } from 'lucide-react';
+import { AuthUser } from '../services/authService';
 
 export type PageId = 'dashboard' | 'billing' | 'products' | 'invoices' | 'settings';
 
@@ -17,6 +19,8 @@ export interface SidebarProps {
   currentPage: PageId;
   onNavigate: (page: PageId) => void;
   shopName?: string;
+  user?: AuthUser | null;
+  onLogout?: () => void;
   isOpen?: boolean;
   onToggle?: () => void;
   isMobileOpen?: boolean;
@@ -31,6 +35,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentPage, 
   onNavigate, 
   shopName,
+  user,
+  onLogout,
   isOpen,
   onToggle,
   isMobileOpen,
@@ -284,26 +290,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </nav>
 
-          {/* System Version Footer */}
-          <div className="h-14 border-t border-slate-100 bg-slate-50/70 flex items-center px-2 flex-shrink-0">
-            {/* Centered Online Status Dot in Collapsed State */}
-            <div 
-              className="w-[56px] h-full flex items-center justify-center flex-shrink-0"
-              title="Shop Billing v1.0 • System Ready"
+          {/* User Account & Sign Out Footer */}
+          <div className="border-t border-slate-100 bg-slate-50/80 flex items-center px-2 py-2.5 flex-shrink-0">
+            <div
+              className="w-[56px] flex items-center justify-center flex-shrink-0"
+              title={user ? `${user.full_name} (@${user.username})` : 'Shop Billing'}
             >
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
+              <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center uppercase">
+                {user?.full_name ? user.full_name.charAt(0) : 'S'}
+              </div>
             </div>
 
-            {/* Expanded Footer Details */}
-            <div 
+            <div
               className={`ml-1 flex-1 flex items-center justify-between overflow-hidden whitespace-nowrap transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                 isExpanded
                   ? 'opacity-100 translate-x-0'
                   : 'opacity-0 -translate-x-2 pointer-events-none'
               }`}
             >
-              <span className="font-semibold text-xs text-slate-700">Shop Billing</span>
-              <span className="text-[11px] text-slate-400 font-mono font-medium mr-2">v1.0</span>
+              <div className="min-w-0 pr-2">
+                <p className="font-semibold text-xs text-slate-800 truncate">
+                  {user?.full_name || 'Shop Owner'}
+                </p>
+                <p className="text-[10px] text-slate-500 font-mono truncate">
+                  @{user?.username || 'owner'}
+                </p>
+              </div>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors flex-shrink-0"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         </div>

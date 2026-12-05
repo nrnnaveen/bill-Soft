@@ -5,13 +5,16 @@ import { Billing } from './pages/Billing';
 import { Products } from './pages/Products';
 import { InvoiceHistory } from './pages/InvoiceHistory';
 import { Settings } from './pages/Settings';
+import { Auth } from './pages/Auth';
 import { InvoicePrint } from './printing/InvoicePrint';
 import { api, ShopSettings, Invoice, DEFAULT_SHOP_SETTINGS } from './services/api';
+import { authService, AuthUser } from './services/authService';
 import { offlineStorage } from './offline/storage';
+import { syncEngine } from './sync/syncEngine';
 import { SyncProvider } from './context/SyncContext';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { Menu } from 'lucide-react';
+import { Menu, LayoutDashboard, Receipt, Package, History, Settings as SettingsIcon } from 'lucide-react';
 
 const PAGE_TITLES: Record<PageId, string> = {
   dashboard: 'Dashboard',
@@ -22,6 +25,7 @@ const PAGE_TITLES: Record<PageId, string> = {
 };
 
 const AppContent: React.FC = () => {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => authService.getSession().user);
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
   const [activeInvoiceForPrint, setActiveInvoiceForPrint] = useState<Invoice | null>(null);
@@ -82,8 +86,22 @@ const AppContent: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchSettings();
+    authService.restoreSession().then((restored) => {
+      if (restored) {
+        setAuthUser(restored);
+      }
+    });
+    const unsub = authService.subscribeAuthChanges((user) => {
+      setAuthUser(user);
+    });
+    return unsub;
   }, []);
+
+  useEffect(() => {
+    if (authUser) {
+      fetchSettings();
+    }
+  }, [authUser]);
 
   const handleInvoiceCreated = (invoice: Invoice) => {
     setActiveInvoiceForPrint(invoice);
@@ -98,6 +116,31 @@ const AppContent: React.FC = () => {
     offlineStorage.setSettings(updated, (updated as any).cached_seal_base64);
   };
 
+  const handleAuthenticated = (user: AuthUser) => {
+    setAuthUser(user);
+    fetchSettings();
+    syncEngine.syncNow();
+  };
+
+  const handleLogout = async () => {
+    await authService.logout();
+    setAuthUser(null);
+    setActiveInvoiceForPrint(null);
+    setCurrentPage('dashboard');
+  };
+
+  if (!authUser) {
+    return <Auth shopName={settings?.shop_name} onAuthenticated={handleAuthenticated} />;
+  }
+
+  const mobileNavItems: Array<{ id: PageId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+    { id: 'billing', label: 'Bill', icon: Receipt },
+    { id: 'products', label: 'Stock', icon: Package },
+    { id: 'invoices', label: 'History', icon: History },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  ];
+
   return (
     <div className="min-h-screen bg-slate-100/70 flex text-slate-800 antialiased font-sans">
       {/* Synchronized Sidebar Navigation */}
@@ -105,6 +148,8 @@ const AppContent: React.FC = () => {
         currentPage={currentPage}
         onNavigate={setCurrentPage}
         shopName={settings?.shop_name}
+        user={authUser}
+        onLogout={handleLogout}
         isOpen={isSidebarOpen}
         onToggle={handleToggleSidebar}
         isMobileOpen={isMobileMenuOpen}
@@ -118,7 +163,7 @@ const AppContent: React.FC = () => {
         } ${activeInvoiceForPrint ? 'print:hidden' : ''}`}
       >
         {/* Top Navbar */}
-        <header className="no-print h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20 shadow-xs">
+        <header className="no-print h-14 sm:h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-20 shadow-xs safe-top">
           <div className="flex items-center gap-3">
             {/* Mobile Menu Button */}
             <button
@@ -158,7 +203,7 @@ const AppContent: React.FC = () => {
         </header>
 
         {/* Dynamic Page Views */}
-        <main className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-1">
+        <main className="p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto flex-1">
           <ErrorBoundary>
             {currentPage === 'dashboard' && (
               <Dashboard
@@ -184,11 +229,41 @@ const AppContent: React.FC = () => {
               <Settings
                 settings={settings}
                 onSettingsUpdated={handleSettingsUpdated}
+                user={authUser}
+                onLogout={handleLogout}
               />
             )}
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar (Native APK App Experience) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 pt-1.5 pb-1.5 safe-bottom flex items-center justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)] ${
+          activeInvoiceForPrint ? 'hidden' : ''
+        }`}
+      >
+        {mobileNavItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = currentPage === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setCurrentPage(item.id)}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl min-w-[56px] transition-colors ${
+                isActive ? 'text-indigo-700 bg-indigo-50/90' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-slate-500'}`} />
+              <span className={`text-[10px] mt-0.5 ${isActive ? 'font-bold text-indigo-700' : 'font-medium'}`}>
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Dedicated Invoice Print & Preview Modal */}
       {activeInvoiceForPrint && settings && (

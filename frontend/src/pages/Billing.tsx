@@ -7,7 +7,8 @@ import {
   ShopSettings, 
   INDIAN_STATES,
   isValidGstin,
-  getStateFromGstin
+  getStateFromGstin,
+  isBackendUnavailableError
 } from '../services/api';
 import { offlineStorage } from '../offline/storage';
 import { 
@@ -471,6 +472,7 @@ export const Billing: React.FC<BillingProps> = ({ settings, onInvoiceCreated }) 
         is_gst_bill: isGstInvoice,
         discount_amount: calculations.discount,
         transport_charges: Number(transportCharges) || 0,
+        auto_round_off: autoRoundOff,
         items: items.map(it => ({
           product_id: it.product_id,
           product_code: it.product_code,
@@ -487,6 +489,9 @@ export const Billing: React.FC<BillingProps> = ({ settings, onInvoiceCreated }) 
       try {
         created = await api.createInvoice(payload);
       } catch (apiErr: any) {
+        if (!isBackendUnavailableError(apiErr)) {
+          throw apiErr;
+        }
         // Fallback to offline creation whenever backend API is unreachable or returns 404/5xx
         console.warn('Backend API unavailable, generating invoice in Offline Mode:', apiErr);
         created = await offlineStorage.createInvoiceOffline(payload);
@@ -631,7 +636,124 @@ export const Billing: React.FC<BillingProps> = ({ settings, onInvoiceCreated }) 
               </div>
             ) : (
               <div>
-                <div className="overflow-x-auto">
+                {/* Mobile Bill Items Cards (< md) */}
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {items.map((it, idx) => {
+                    const lineGross = it.quantity * it.unit_price;
+                    return (
+                      <div key={it.product_id || idx} className="p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900 leading-snug">
+                              {idx + 1}. {it.product_name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                              {it.product_code} • {it.unit} (Max: {it.maxStock})
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(idx)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 flex-shrink-0"
+                            aria-label={`Remove ${it.product_name}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          {/* Stepper */}
+                          <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden">
+                            <button
+                              type="button"
+                              disabled={it.quantity <= 1}
+                              onClick={() => handleQuantityChange(idx, Math.max(1, it.quantity - 1))}
+                              className="w-9 h-9 flex items-center justify-center text-slate-700 active:bg-slate-200 disabled:opacity-30"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              min="1"
+                              max={it.maxStock}
+                              value={it.quantity === 0 ? '' : it.quantity}
+                              placeholder="1"
+                              onFocus={(e) => e.target.select()}
+                              onChange={e => {
+                                const val = e.target.value;
+                                if (val === '') {
+                                  handleQuantityChange(idx, 0);
+                                  return;
+                                }
+                                const num = parseInt(val, 10);
+                                if (!isNaN(num)) handleQuantityChange(idx, num);
+                              }}
+                              onBlur={e => {
+                                const n = Number(e.target.value);
+                                if (isNaN(n) || n < 1) handleQuantityChange(idx, 1);
+                              }}
+                              className="w-12 h-9 text-center font-bold text-slate-900 text-xs focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={it.quantity >= it.maxStock}
+                              onClick={() => handleQuantityChange(idx, Math.min(it.maxStock, it.quantity + 1))}
+                              className="w-9 h-9 flex items-center justify-center text-slate-700 active:bg-slate-200 disabled:opacity-30"
+                              aria-label="Increase quantity"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Price & GST */}
+                          <div className="flex items-center gap-2">
+                            <div className="relative">
+                              <span className="absolute left-2 top-2 text-[11px] text-slate-400">₹</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={it.unit_price === 0 ? '' : it.unit_price}
+                                placeholder="0.00"
+                                onFocus={(e) => e.target.select()}
+                                onChange={e => {
+                                  const v = e.target.value;
+                                  handlePriceChange(idx, v === '' ? 0 : parseFloat(v) || 0);
+                                }}
+                                className="w-20 pl-5 pr-2 py-1.5 border border-slate-200 rounded-lg text-right font-mono font-bold text-xs"
+                              />
+                            </div>
+                            <select
+                              value={it.gst_rate}
+                              onChange={e => handleGstRateChange(idx, Number(e.target.value))}
+                              className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white"
+                            >
+                              <option value={0}>0%</option>
+                              <option value={5}>5%</option>
+                              <option value={12}>12%</option>
+                              <option value={18}>18%</option>
+                              <option value={28}>28%</option>
+                            </select>
+                          </div>
+
+                          {/* Line Total */}
+                          <div className="text-right font-mono ml-auto">
+                            <div className="font-bold text-sm text-slate-900">₹{lineGross.toFixed(2)}</div>
+                            {it.gst_rate > 0 && (
+                              <div className="text-[10px] text-slate-500">
+                                ₹{(lineGross * (1 + it.gst_rate / 100)).toFixed(2)} incl.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
                       <tr>

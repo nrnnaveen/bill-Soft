@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from .database import engine, Base, SessionLocal, init_db
 from .models import ShopSettings
-from .routes import products, invoices, settings, sync
+from .routes import auth, products, invoices, settings, sync
 
 # Ensure tables are ready on startup
 init_db()
@@ -65,6 +65,7 @@ app.add_middleware(
 )
 
 # Include Routers
+app.include_router(auth.router)
 app.include_router(products.router)
 app.include_router(invoices.router)
 app.include_router(settings.router)

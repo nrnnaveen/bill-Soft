@@ -23,11 +23,47 @@ export function resolveApiBase(): string {
 
 export let API_BASE = resolveApiBase();
 
+export function setApiBase(url: string): string {
+  const cleaned = url.trim().replace(/\/+$/, '');
+  if (typeof window !== 'undefined') {
+    if (cleaned) {
+      localStorage.setItem('SHOP_BILLING_API_BASE', cleaned);
+      localStorage.setItem('CAPACITOR_API_HOST', cleaned);
+    } else {
+      localStorage.removeItem('SHOP_BILLING_API_BASE');
+      localStorage.removeItem('CAPACITOR_API_HOST');
+    }
+  }
+  API_BASE = resolveApiBase();
+  apiClient.defaults.baseURL = API_BASE;
+  return API_BASE;
+}
+
+export function isBackendUnavailableError(err: any): boolean {
+  if (!err) return true;
+  if (!err.response) return true;
+  const status = err.response.status;
+  return status === 404 || status >= 500;
+}
+
 export const apiClient = axios.create({
   baseURL: API_BASE,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+// Attach JWT/HMAC Bearer token automatically when logged in
+apiClient.interceptors.request.use((config) => {
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('shop_billing_auth_token');
+    if (token && !token.startsWith('offline-token-')) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
 });
 
 // Guard against static host SPA rewrites returning HTML strings for /api calls
@@ -129,6 +165,7 @@ export interface InvoiceCreate {
   is_gst_bill: boolean;
   discount_amount?: number;
   transport_charges: number;
+  auto_round_off?: boolean;
   items: InvoiceItemCreate[];
   notes_terms?: string;
   client_uuid?: string;

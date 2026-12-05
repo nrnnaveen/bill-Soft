@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Invoice, ShopSettings, api } from '../services/api';
+import { printerManager } from './adapters/printerManager';
 import './invoice-print.css';
-import { Printer, X } from 'lucide-react';
+import { Printer, X, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface InvoicePrintProps {
   invoice: Invoice;
@@ -10,6 +11,28 @@ interface InvoicePrintProps {
 }
 
 export const InvoicePrint: React.FC<InvoicePrintProps> = ({ invoice, settings, onClose }) => {
+  const [isThermalPrinting, setIsThermalPrinting] = useState(false);
+  const [thermalPrinted, setThermalPrinted] = useState(false);
+  const [thermalError, setThermalError] = useState<string | null>(null);
+
+  const hasThermalSupport = printerManager.getSupportedAdapters().length > 0;
+
+  const handleThermalPrint = async () => {
+    if (isThermalPrinting) return;
+    if (thermalPrinted && !window.confirm('This receipt was already sent to the thermal printer. Print another copy?')) {
+      return;
+    }
+    setIsThermalPrinting(true);
+    setThermalError(null);
+    try {
+      await printerManager.printInvoiceReceipt(invoice, settings);
+      setThermalPrinted(true);
+    } catch (err: any) {
+      setThermalError(err?.message || 'Printing failed.');
+    } finally {
+      setIsThermalPrinting(false);
+    }
+  };
   const handlePrint = () => {
     // 1. Electron Native A4 Print IPC
     if (typeof window !== 'undefined' && (window as any).electronAPI?.printInvoice) {
@@ -113,21 +136,32 @@ export const InvoicePrint: React.FC<InvoicePrintProps> = ({ invoice, settings, o
   const grandTotalSplit = splitRupeesPaise(invoice.total_amount || 0);
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center w-full">
       {/* Top Action Bar (hidden when printing) */}
-      <div className="no-print w-full max-w-[200mm] mb-4 flex items-center justify-between bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-lg">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-sm">Invoice Preview: {invoice.invoice_number}</span>
+      <div className="no-print w-full max-w-[200mm] mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-lg">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-xs sm:text-sm truncate">Invoice: {invoice.invoice_number}</span>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
             {invoice.is_gst_bill ? (isInterstate ? 'GST Interstate' : 'GST Intrastate') : 'Non-GST Bill'}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {hasThermalSupport && (
+            <button
+              type="button"
+              disabled={isThermalPrinting}
+              onClick={handleThermalPrint}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md active:scale-95"
+            >
+              <Receipt className="w-4 h-4" />
+              <span>{isThermalPrinting ? 'Printing...' : thermalPrinted ? 'Reprint Thermal' : 'Thermal Print'}</span>
+            </button>
+          )}
           <button
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold transition-all shadow-md active:scale-95"
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md active:scale-95"
           >
-            <Printer className="w-4 h-4" /> Print Invoice
+            <Printer className="w-4 h-4" /> Print / PDF
           </button>
           {onClose && (
             <button
@@ -140,8 +174,22 @@ export const InvoicePrint: React.FC<InvoicePrintProps> = ({ invoice, settings, o
         </div>
       </div>
 
-      {/* Printable Invoice Container */}
-      <div id="invoice-print-area" className="invoice-container bg-white text-black p-4 text-[12px] leading-tight select-text">
+      {thermalError && (
+        <div className="no-print w-full max-w-[200mm] mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{thermalError}</span>
+        </div>
+      )}
+      {thermalPrinted && !thermalError && (
+        <div className="no-print w-full max-w-[200mm] mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+          <span>Receipt accepted by Bluetooth thermal printer!</span>
+        </div>
+      )}
+
+      {/* Printable Invoice Container (Horizontally scrollable on narrow phones, full A4 on print) */}
+      <div className="w-full overflow-x-auto print:overflow-visible pb-4 print:pb-0">
+        <div id="invoice-print-area" className="invoice-container bg-white text-black p-4 text-[12px] leading-tight select-text min-w-[680px] sm:min-w-0">
         {/* Top Header Section with 2 columns */}
         <div className="grid grid-cols-12 border-b-2 border-black">
           {/* Shop Details (Left, 7 columns) */}
@@ -540,6 +588,7 @@ export const InvoicePrint: React.FC<InvoicePrintProps> = ({ invoice, settings, o
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

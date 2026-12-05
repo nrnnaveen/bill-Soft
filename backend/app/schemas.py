@@ -108,6 +108,7 @@ class InvoiceCreate(BaseModel):
     is_gst_bill: bool = True
     discount_amount: float = Field(0.0, ge=0)
     transport_charges: float = Field(0.0, ge=0)
+    auto_round_off: bool = False
     items: List[InvoiceItemCreate] = Field(..., min_length=1)
     notes_terms: Optional[str] = None
     client_uuid: Optional[str] = None
@@ -247,3 +248,42 @@ class DashboardStatsOut(BaseModel):
     today_sales: float
     today_bills_count: int
     low_stock_products_count: int
+
+
+# Authentication Schemas
+class UserRegister(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=120)
+    username: str = Field(..., min_length=3, max_length=80)
+    email: Optional[str] = Field(None, max_length=120)
+    phone: Optional[str] = Field(None, max_length=30)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class UserLogin(BaseModel):
+    identifier: str = Field(..., min_length=2, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class UserOut(BaseModel):
+    id: int
+    full_name: str
+    username: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    role: str
+    is_active: bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut

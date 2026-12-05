@@ -1,5 +1,14 @@
 import React, { useState, useRef } from 'react';
-import { api, ShopSettings } from '../services/api';
+import { api, ShopSettings, resolveApiBase, setApiBase, isBackendUnavailableError } from '../services/api';
+import { authService, AuthUser } from '../services/authService';
+import { printerManager } from '../printing/adapters/printerManager';
+import {
+  PrinterConfig,
+  PrinterConnectionType,
+  PrinterDevice,
+  PrinterStatus,
+} from '../printing/adapters/types';
+import { ReceiptWidthMm } from '../printing/escpos';
 import { offlineStorage } from '../offline/storage';
 import { syncEngine } from '../sync/syncEngine';
 import { 
@@ -13,15 +22,26 @@ import {
   Image,
   RefreshCw,
   Smartphone,
-  Info
+  Info,
+  Server,
+  Wifi,
+  Lock,
+  LogOut,
+  UserCheck,
+  Bluetooth,
+  Printer,
+  Usb,
+  Globe
 } from 'lucide-react';
 
 interface SettingsProps {
   settings: ShopSettings;
   onSettingsUpdated: (updated: ShopSettings) => void;
+  user?: AuthUser | null;
+  onLogout?: () => void;
 }
 
-export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated }) => {
+export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated, user, onLogout }) => {
   const [formData, setFormData] = useState<Partial<ShopSettings>>({
     shop_name: settings.shop_name,
     address: settings.address,
@@ -43,6 +63,39 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated 
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSeal, setIsUploadingSeal] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+
+  // Server Sync URL state
+  const [serverUrl, setServerUrl] = useState(() => resolveApiBase());
+  const [isTestingServer, setIsTestingServer] = useState(false);
+
+  // Change Password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  // Universal Thermal Printer state
+  const supportedAdapters = React.useMemo(() => printerManager.getSupportedAdapters(), []);
+  const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() => printerManager.getConfig());
+  const [discoveredPrinters, setDiscoveredPrinters] = useState<PrinterDevice[]>([]);
+  const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({
+    connected: false,
+    connectionType: null,
+    deviceId: null,
+    deviceName: null,
+  });
+  const [isScanningPrinters, setIsScanningPrinters] = useState(false);
+  const [isConnectingPrinter, setIsConnectingPrinter] = useState(false);
+  const [isPrintingTest, setIsPrintingTest] = useState(false);
+  const [printerError, setPrinterError] = useState<string | null>(null);
+  const [printerSuccess, setPrinterSuccess] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    printerManager
+      .getStatus(printerConfig.connectionType)
+      .then(setPrinterStatus)
+      .catch(() => {});
+  }, [printerConfig.connectionType]);
 
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -168,6 +221,7 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated 
         updated = await api.updateSettings(formData);
         await offlineStorage.setSettings(updated);
       } catch (apiErr) {
+        if (!isBackendUnavailableError(apiErr)) throw apiErr;
         console.warn('API unavailable, saving settings locally:', apiErr);
         const current = await offlineStorage.getSettings();
         updated = {
@@ -190,6 +244,7 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated 
   const handleManualSyncNow = async () => {
     try {
       setIsSyncing(true);
+      setErrorMessage(null);
       await syncEngine.syncNow();
       setSuccessMessage('Synchronization with server completed!');
       setTimeout(() => setSuccessMessage(null), 4000);
@@ -197,6 +252,165 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated 
       setErrorMessage('Sync failed: ' + err.message);
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  const handleSaveAndTestServer = async () => {
+    setIsTestingServer(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      setApiBase(serverUrl);
+      const alive = await api.healthCheck();
+      if (alive) {
+        await syncEngine.syncNow();
+        setSuccessMessage('Connected to backend server and synced successfully!');
+        setTimeout(() => setSuccessMessage(null), 4000);
+      } else {
+        setErrorMessage('Server URL saved, but server is currently unreachable. App continues in Offline Mode.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Could not reach server.');
+    } finally {
+      setIsTestingServer(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    if (newPassword !== confirmNewPassword) {
+      setErrorMessage('New passwords do not match.');
+      return;
+    }
+    try {
+      setIsUpdatingPassword(true);
+      await authService.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSuccessMessage('Account password updated successfully!');
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to update password.');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleSelectConnectionType = (type: PrinterConnectionType) => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    setDiscoveredPrinters([]);
+    const next = printerManager.saveConfig({ connectionType: type });
+    setPrinterConfig(next);
+  };
+
+  const handleScanPrinters = async () => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    setIsScanningPrinters(true);
+    try {
+      const devices = await printerManager.discover(printerConfig.connectionType);
+      setDiscoveredPrinters(devices);
+      if (devices.length === 0) {
+        setPrinterError('Printer not found. Ensure your printer is powered on, paired/plugged in, and try again.');
+      }
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Printer search failed.');
+    } finally {
+      setIsScanningPrinters(false);
+    }
+  };
+
+  const handleConnectPrinter = async (device: PrinterDevice) => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    setIsConnectingPrinter(true);
+    try {
+      const status = await printerManager.connect(device.id, device.name, device.connectionType);
+      setPrinterStatus(status);
+      setPrinterConfig(printerManager.getConfig());
+      setPrinterSuccess(status.message || `Printer connected: ${status.deviceName}`);
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Printer is unavailable.');
+    } finally {
+      setIsConnectingPrinter(false);
+    }
+  };
+
+  const handleConnectNetworkPrinter = async () => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    const ip = printerConfig.networkIp.trim();
+    const port = Number(printerConfig.networkPort) || 9100;
+    if (!ip) {
+      setPrinterError('Please enter a valid printer IP address.');
+      return;
+    }
+    setIsConnectingPrinter(true);
+    try {
+      const updated = printerManager.saveConfig({ networkIp: ip, networkPort: port, connectionType: 'network' });
+      setPrinterConfig(updated);
+      const status = await printerManager.connect(`${ip}:${port}`, `Network Printer (${ip}:${port})`, 'network');
+      setPrinterStatus(status);
+      setPrinterSuccess(status.message || 'Printer connected.');
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Printer is unavailable.');
+    } finally {
+      setIsConnectingPrinter(false);
+    }
+  };
+
+  const handleReconnectPrinter = async () => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    setIsConnectingPrinter(true);
+    try {
+      const status = await printerManager.reconnect();
+      setPrinterStatus(status);
+      setPrinterSuccess(status.message || 'Printer connection restored.');
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Printer is unavailable.');
+    } finally {
+      setIsConnectingPrinter(false);
+    }
+  };
+
+  const handleDisconnectPrinter = async () => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    try {
+      await printerManager.disconnect(printerConfig.connectionType);
+      setPrinterStatus({
+        connected: false,
+        connectionType: printerConfig.connectionType,
+        deviceId: null,
+        deviceName: null,
+      });
+      setPrinterSuccess('Printer disconnected.');
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Failed to disconnect printer.');
+    }
+  };
+
+  const handleReceiptWidthChange = (w: ReceiptWidthMm) => {
+    const next = printerManager.setPaperWidth(w);
+    setPrinterConfig(next);
+  };
+
+  const handleTestPrint = async () => {
+    setPrinterError(null);
+    setPrinterSuccess(null);
+    setIsPrintingTest(true);
+    try {
+      await printerManager.printTestReceipt(settings);
+      setPrinterSuccess('Sample receipt sent to thermal printer!');
+    } catch (err: any) {
+      setPrinterError(err?.message || 'Printing failed.');
+    } finally {
+      setIsPrintingTest(false);
     }
   };
 
@@ -506,6 +720,330 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated 
           </div>
         </div>
       </div>
+
+      {/* Section 4: Universal Thermal Receipt Printer */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+              <Printer className="w-4 h-4 text-blue-600" /> Thermal Receipt Printer (ESC/POS)
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Platform: <span className="font-semibold uppercase">{printerManager.getPlatform()}</span>
+              {printerConfig.defaultDeviceName ? ` • Default: ${printerConfig.defaultDeviceName}` : ''}
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+              printerStatus.connected
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {printerStatus.connected ? `Connected: ${printerStatus.deviceName}` : 'Disconnected'}
+          </span>
+        </div>
+
+        {printerError && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            <span>{printerError}</span>
+          </div>
+        )}
+        {printerSuccess && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5 text-emerald-600" />
+            <span>{printerSuccess}</span>
+          </div>
+        )}
+
+        {/* Supported Connection Types for Current Platform */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Connection Type (Supported on this device)
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+            {supportedAdapters.map((adapter) => {
+              const active = printerConfig.connectionType === adapter.type;
+              const Icon =
+                adapter.type === 'usb'
+                  ? Usb
+                  : adapter.type === 'network'
+                  ? Globe
+                  : Bluetooth;
+              return (
+                <button
+                  key={adapter.type}
+                  type="button"
+                  onClick={() => handleSelectConnectionType(adapter.type)}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span className="truncate">{adapter.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {supportedAdapters.length === 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 mt-2">
+              Direct thermal printing is unavailable in this browser. Use Chrome/Edge (WebUSB), the Desktop App, or the Android APK. A4/PDF printing remains available.
+            </div>
+          )}
+        </div>
+
+        {/* Network IP/Port Config */}
+        {printerConfig.connectionType === 'network' && (
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Printer IP Address (LAN / Wi-Fi)
+                </label>
+                <input
+                  type="text"
+                  value={printerConfig.networkIp}
+                  onChange={(e) => setPrinterConfig({ ...printerConfig, networkIp: e.target.value })}
+                  placeholder="e.g. 192.168.1.100"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  TCP Port (Default 9100)
+                </label>
+                <input
+                  type="number"
+                  value={printerConfig.networkPort}
+                  onChange={(e) => setPrinterConfig({ ...printerConfig, networkPort: Number(e.target.value) || 9100 })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={isConnectingPrinter}
+                onClick={handleConnectNetworkPrinter}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                <Wifi className="w-3.5 h-3.5" />
+                {isConnectingPrinter ? 'Validating...' : 'Validate & Connect'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Paper Width & Actions */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Thermal Paper Width
+            </label>
+            <div className="flex gap-2">
+              {([58, 80] as ReceiptWidthMm[]).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => handleReceiptWidthChange(w)}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors ${
+                    printerConfig.paperWidthMm === w
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {w}mm ({w === 80 ? '48 cols' : '32 cols'})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 sm:justify-end pt-2 sm:pt-5">
+            {printerConfig.connectionType !== 'network' && (
+              <button
+                type="button"
+                disabled={isScanningPrinters}
+                onClick={handleScanPrinters}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs active:scale-95"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isScanningPrinters ? 'animate-spin' : ''}`} />
+                {isScanningPrinters ? 'Searching...' : 'Search Printers'}
+              </button>
+            )}
+
+            {(printerConfig.defaultDeviceId || (printerConfig.connectionType === 'network' && printerConfig.networkIp)) && !printerStatus.connected && (
+              <button
+                type="button"
+                disabled={isConnectingPrinter}
+                onClick={handleReconnectPrinter}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isConnectingPrinter ? 'animate-spin' : ''}`} />
+                Reconnect
+              </button>
+            )}
+
+            {(printerStatus.connected || (printerConfig.connectionType === 'network' && printerConfig.networkIp)) && (
+              <button
+                type="button"
+                disabled={isPrintingTest}
+                onClick={handleTestPrint}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                {isPrintingTest ? 'Printing...' : 'Print Sample Receipt'}
+              </button>
+            )}
+
+            {printerStatus.connected && (
+              <button
+                type="button"
+                onClick={handleDisconnectPrinter}
+                className="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+              >
+                Disconnect
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Discovered Devices List */}
+        {discoveredPrinters.length > 0 && (
+          <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+            {discoveredPrinters.map((dev) => {
+              const isCurrent = printerStatus.connected && printerStatus.deviceId === dev.id;
+              return (
+                <div key={dev.id} className="p-3 flex items-center justify-between gap-2 bg-slate-50/50">
+                  <div className="min-w-0">
+                    <p className="font-bold text-xs text-slate-900 truncate">{dev.name}</p>
+                    <p className="text-[11px] text-slate-500 font-mono truncate">
+                      {dev.details || dev.id}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isConnectingPrinter || isCurrent}
+                    onClick={() => handleConnectPrinter(dev)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex-shrink-0 ${
+                      isCurrent
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-slate-900 text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {isCurrent ? 'Connected' : isConnectingPrinter ? 'Connecting...' : 'Connect & Set Default'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Section 5: Cloud Backend Server URL (For Mobile APK & Multi-Device Sync) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="border-b border-slate-100 pb-3">
+          <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+            <Server className="w-4 h-4 text-indigo-600" /> Backend Server &amp; Database Sync
+          </h3>
+        </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Configure your FastAPI + Supabase backend URL to synchronize bills, products, and stock across devices. Leave default if using standalone offline mode on this phone.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="url"
+            value={serverUrl}
+            onChange={(e) => setServerUrl(e.target.value)}
+            placeholder="https://your-api.onrender.com/api"
+            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={isTestingServer}
+            onClick={handleSaveAndTestServer}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-all active:scale-95"
+          >
+            <Wifi className="w-4 h-4" />
+            {isTestingServer ? 'Connecting...' : 'Save & Test Sync'}
+          </button>
+        </div>
+      </div>
+
+      {/* Section 5: Account & Security */}
+      {user && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-emerald-600" /> Account &amp; Security
+            </h3>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold text-xs transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </button>
+            )}
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-bold text-slate-900">{user.full_name}</span>
+              <span className="text-slate-500 ml-2 font-mono">@{user.username}</span>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-semibold text-[11px] uppercase">
+              {user.role}
+            </span>
+          </div>
+
+          <form onSubmit={handleChangePassword} className="space-y-3 pt-1">
+            <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-slate-500" /> Change Password
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Current password"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password (min 6)"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Confirm new password"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isUpdatingPassword}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm active:scale-95 transition-all"
+              >
+                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

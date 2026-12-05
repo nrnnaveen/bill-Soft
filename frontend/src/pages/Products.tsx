@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api, Product, ProductCreate, ProductUpdate, StockMovement } from '../services/api';
+import { api, Product, ProductCreate, ProductUpdate, StockMovement, isBackendUnavailableError } from '../services/api';
 import { offlineStorage } from '../offline/storage';
 import { ProductTable } from '../components/ProductTable';
 import { 
@@ -157,6 +157,7 @@ export const Products: React.FC = () => {
       try {
         await api.createProduct(formData);
       } catch (apiErr) {
+        if (!isBackendUnavailableError(apiErr)) throw apiErr;
         console.warn('API unavailable, saving product locally:', apiErr);
         await offlineStorage.createProductOffline(formData);
       }
@@ -180,6 +181,7 @@ export const Products: React.FC = () => {
       try {
         await api.updateProduct(editingProduct.id, formData);
       } catch (apiErr) {
+        if (!isBackendUnavailableError(apiErr)) throw apiErr;
         console.warn('API unavailable, updating product locally:', apiErr);
         await offlineStorage.updateProductOffline(editingProduct.id, formData);
       }
@@ -203,6 +205,7 @@ export const Products: React.FC = () => {
       try {
         await api.restockProduct(restockingProduct.id, restockQty, restockNotes);
       } catch (apiErr) {
+        if (!isBackendUnavailableError(apiErr)) throw apiErr;
         console.warn('API unavailable, restocking product locally:', apiErr);
         await offlineStorage.restockProductOffline(restockingProduct.id, restockQty, restockNotes);
       }
@@ -345,7 +348,7 @@ export const Products: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Selling Price (₹) *
@@ -483,7 +486,7 @@ export const Products: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Selling Price (₹)

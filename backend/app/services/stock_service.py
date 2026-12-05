@@ -12,8 +12,10 @@ def record_movement(
     balance_after: float,
     invoice_id: Optional[int] = None,
     notes: Optional[str] = None,
+    owner_id: Optional[str] = None,
 ) -> StockMovement:
     movement = StockMovement(
+        owner_id=owner_id,
         product_id=product_id,
         invoice_id=invoice_id,
         movement_type=movement_type,
@@ -30,11 +32,15 @@ def restock_product(
     product_id: int,
     quantity: float,
     notes: Optional[str] = None,
+    owner_id: Optional[str] = None,
 ) -> Product:
     if quantity <= 0:
         raise HTTPException(status_code=400, detail="Restock quantity must be greater than zero.")
 
-    product = db.query(Product).filter(Product.id == product_id).with_for_update().first()
+    q = db.query(Product).filter(Product.id == product_id)
+    if owner_id is not None:
+        q = q.filter(Product.owner_id == owner_id)
+    product = q.with_for_update().first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
 
@@ -46,6 +52,7 @@ def restock_product(
         quantity=quantity,
         balance_after=product.stock_quantity,
         notes=notes or "Stock restocked",
+        owner_id=owner_id,
     )
     db.commit()
     db.refresh(product)
