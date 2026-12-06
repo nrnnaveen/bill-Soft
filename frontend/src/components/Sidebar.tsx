@@ -145,8 +145,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         <div className="w-full flex flex-col h-full overflow-hidden">
-          {/* Brand Header (h-16 aligns with top navbar) */}
-          <div className="h-16 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white flex items-center px-2 relative flex-shrink-0">
+          {/* Brand Header (h-16 aligns with top navbar, safe-top prevents status bar overlap) */}
+          <div className="min-h-16 pt-[env(safe-area-inset-top)] border-b border-slate-100 bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white flex items-center px-2 relative flex-shrink-0">
             {/* Centered Brand Icon Wrapper (56px wide, perfectly centered in 72px dock: 8px + 28px = 36px) */}
             <div className="w-[56px] h-full flex items-center justify-center flex-shrink-0">
               <button
@@ -169,11 +169,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             >
               <h1 className="font-bold text-sm tracking-wide text-white truncate max-w-[135px]">
-                {shopName ? (shopName.length > 18 ? shopName.slice(0, 16) + '...' : shopName) : 'Shop Billing'}
+                {shopName ? (shopName.length > 18 ? shopName.slice(0, 16) + '...' : shopName) : 'Bill-Inventory'}
               </h1>
               <p className="text-[11px] text-indigo-300 font-medium flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                Shop &amp; Inventory
+                Bill-Inventory • FloZ Tech
               </p>
             </div>
 
@@ -291,7 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </nav>
 
           {/* User Account & Sign Out Footer */}
-          <div className="border-t border-slate-100 bg-slate-50/80 flex items-center px-2 py-2.5 flex-shrink-0">
+          <div className="border-t border-slate-100 bg-slate-50/80 flex items-center px-2 py-2.5 pb-[max(env(safe-area-inset-bottom),10px)] flex-shrink-0">
             <div
               className="w-[56px] flex items-center justify-center flex-shrink-0"
               title={user ? `${user.full_name} (@${user.username})` : 'Shop Billing'}

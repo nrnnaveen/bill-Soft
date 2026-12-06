@@ -10,9 +10,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'Shop Billing & Inventory Management',
-        short_name: 'Shop Billing',
-        description: 'Offline-First Shop Billing, Invoicing & Inventory Management System',
+        name: 'Bill-Inventory',
+        short_name: 'Bill-Inventory',
+        description: 'Offline-First GST Billing, Invoicing & Inventory Management by FloZ Tech',
         theme_color: '#4f46e5',
         background_color: '#f8fafc',
         display: 'standalone',

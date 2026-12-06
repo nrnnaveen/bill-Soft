@@ -12,7 +12,7 @@ function createWindow() {
     height: 850,
     minWidth: 960,
     minHeight: 680,
-    title: 'Shop Billing & Inventory Management',
+    title: 'Bill-Inventory',
     icon: path.join(__dirname, '../public/pwa-512x512.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

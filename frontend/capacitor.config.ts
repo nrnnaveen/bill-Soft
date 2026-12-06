@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.shopbilling.app',
-  appName: 'Shop Billing',
+  appName: 'Bill-Inventory',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -21,7 +21,7 @@
   "homepage": "https://shopbilling.local",
   "build": {
     "appId": "com.shopbilling.desktop",
-    "productName": "Shop Billing and Inventory",
+    "productName": "Bill-Inventory",
     "directories": {
       "output": "release"
     },

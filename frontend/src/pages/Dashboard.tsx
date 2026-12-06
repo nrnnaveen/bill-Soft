@@ -107,13 +107,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onOpenInvoice 
   return (
     <div className="space-y-6">
       {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="hidden lg:block">
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">
             Dashboard
           </h2>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between lg:justify-end gap-2.5 w-full lg:w-auto">
           <button
             onClick={fetchStats}
             title="Refresh Metrics"
@@ -124,7 +124,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onOpenInvoice 
           </button>
           <button
             onClick={() => onNavigate('billing')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition-all active:scale-95"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition-all active:scale-95 flex-1 sm:flex-initial"
           >
             <Plus className="w-4 h-4" /> Create Bill
           </button>
@@ -141,62 +141,62 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onOpenInvoice 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Products */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-indigo-600 text-white shadow-sm flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[10px] sm:text-xs font-semibold text-indigo-100 uppercase tracking-wider truncate">
-              Total Products
-            </p>
-            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
+        <div className="p-3.5 sm:p-5 rounded-2xl bg-indigo-600 text-white shadow-sm flex flex-col justify-between gap-2">
+          <p className="text-[11px] sm:text-xs font-semibold text-indigo-100 uppercase tracking-wide leading-tight">
+            Total Products
+          </p>
+          <div className="flex items-end justify-between gap-2">
+            <h3 className="text-2xl sm:text-3xl font-extrabold leading-none">
               {isLoading ? '...' : (stats?.total_products || 0)}
             </h3>
-          </div>
-          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
-            <Package className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-white/15 text-white flex-shrink-0">
+              <Package className="w-4 h-4 sm:w-6 sm:h-6" />
+            </div>
           </div>
         </div>
 
         {/* Current Stock */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-emerald-600 text-white shadow-sm flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[10px] sm:text-xs font-semibold text-emerald-100 uppercase tracking-wider truncate">
-              Current Stock
-            </p>
-            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
+        <div className="p-3.5 sm:p-5 rounded-2xl bg-emerald-600 text-white shadow-sm flex flex-col justify-between gap-2">
+          <p className="text-[11px] sm:text-xs font-semibold text-emerald-100 uppercase tracking-wide leading-tight">
+            Current Stock
+          </p>
+          <div className="flex items-end justify-between gap-2">
+            <h3 className="text-2xl sm:text-3xl font-extrabold leading-none">
               {isLoading ? '...' : (stats?.total_stock_units || 0).toLocaleString()}
             </h3>
-          </div>
-          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
-            <Boxes className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-white/15 text-white flex-shrink-0">
+              <Boxes className="w-4 h-4 sm:w-6 sm:h-6" />
+            </div>
           </div>
         </div>
 
         {/* Today's Sales */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-violet-600 text-white shadow-sm flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[10px] sm:text-xs font-semibold text-violet-100 uppercase tracking-wider truncate">
-              Today's Sales
-            </p>
-            <h3 className="text-lg sm:text-3xl font-extrabold mt-1 truncate">
+        <div className="p-3.5 sm:p-5 rounded-2xl bg-violet-600 text-white shadow-sm flex flex-col justify-between gap-2">
+          <p className="text-[11px] sm:text-xs font-semibold text-violet-100 uppercase tracking-wide leading-tight">
+            Today's Sales
+          </p>
+          <div className="flex items-end justify-between gap-2">
+            <h3 className="text-lg sm:text-3xl font-extrabold leading-none truncate">
               ₹{isLoading ? '...' : (stats?.today_sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </h3>
-          </div>
-          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
-            <IndianRupee className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-white/15 text-white flex-shrink-0">
+              <IndianRupee className="w-4 h-4 sm:w-6 sm:h-6" />
+            </div>
           </div>
         </div>
 
         {/* Bills Generated Today */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-amber-600 text-white shadow-sm flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[10px] sm:text-xs font-semibold text-amber-100 uppercase tracking-wider truncate">
-              Bills Today
-            </p>
-            <h3 className="text-xl sm:text-3xl font-extrabold mt-1">
+        <div className="p-3.5 sm:p-5 rounded-2xl bg-amber-600 text-white shadow-sm flex flex-col justify-between gap-2">
+          <p className="text-[11px] sm:text-xs font-semibold text-amber-100 uppercase tracking-wide leading-tight">
+            Bills Today
+          </p>
+          <div className="flex items-end justify-between gap-2">
+            <h3 className="text-2xl sm:text-3xl font-extrabold leading-none">
               {isLoading ? '...' : (stats?.today_bills_count || 0)}
             </h3>
-          </div>
-          <div className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white/15 text-white flex-shrink-0">
-            <Receipt className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-white/15 text-white flex-shrink-0">
+              <Receipt className="w-4 h-4 sm:w-6 sm:h-6" />
+            </div>
           </div>
         </div>
       </div>

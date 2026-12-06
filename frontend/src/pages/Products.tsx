@@ -5,6 +5,7 @@ import { ProductTable } from '../components/ProductTable';
 import { 
   Package, 
   Plus, 
+  Minus,
   Search, 
   X, 
   Check, 
@@ -599,37 +600,42 @@ export const Products: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Quantity to Add *
                 </label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="any"
-                  required
-                  value={restockQty === 0 ? '' : restockQty}
-                  placeholder="0"
-                  onFocus={(e) => e.target.select()}
-                  onChange={e => {
-                    const v = e.target.value;
-                    setRestockQty(v === '' ? 0 : parseFloat(v) || 0);
-                  }}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-mono font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-
-                {/* Quick Add Presets */}
-                <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                  <span className="text-[11px] text-slate-500 font-medium mr-1">Quick Add:</span>
-                  {[1, 5, 10, 25, 50, 100].map(amt => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => setRestockQty(prev => (Number(prev) || 0) + amt)}
-                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-slate-200 transition-colors"
-                    >
-                      +{amt}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRestockQty(prev => Math.max(0, Math.round(((Number(prev) || 0) - 1) * 100) / 100))}
+                    className="w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center text-slate-700 font-bold flex-shrink-0 transition-colors"
+                    aria-label="Decrease quantity"
+                    title="Decrease by 1"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    value={restockQty === 0 ? '' : restockQty}
+                    placeholder="0"
+                    onFocus={(e) => e.target.select()}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setRestockQty(v === '' ? 0 : Math.max(0, parseFloat(v) || 0));
+                    }}
+                    className="flex-1 h-11 px-3 border border-slate-200 rounded-xl text-base text-center font-mono font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRestockQty(prev => Math.round(((Number(prev) || 0) + 1) * 100) / 100)}
+                    className="w-11 h-11 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 flex items-center justify-center text-emerald-700 font-bold flex-shrink-0 transition-colors"
+                    aria-label="Increase quantity"
+                    title="Increase by 1"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 

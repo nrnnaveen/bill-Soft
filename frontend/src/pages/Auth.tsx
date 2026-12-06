@@ -395,6 +395,10 @@ export const Auth: React.FC<AuthProps> = ({ shopName, onAuthenticated }) => {
             </button>
           </form>
         </div>
+
+        <p className="text-center text-[11px] text-slate-500 font-medium">
+          Bill-Inventory • Designed and Developed by <span className="text-slate-700 font-semibold">FloZ Tech</span>
+        </p>
       </div>
     </div>
   );

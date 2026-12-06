@@ -191,8 +191,8 @@ def process_pull(db: Session, owner_id: str | None = None) -> SyncPullResponse:
     ]
 
     return SyncPullResponse(
-        products=[ProductOut.from_orm(p) for p in products],
-        settings=ShopSettingsOut.from_orm(settings),
+        products=[ProductOut.model_validate(p) for p in products],
+        settings=ShopSettingsOut.model_validate(settings),
         invoices=invoice_summaries,
         server_time=now,
     )

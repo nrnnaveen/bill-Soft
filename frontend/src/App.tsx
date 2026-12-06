@@ -234,6 +234,9 @@ const AppContent: React.FC = () => {
               />
             )}
           </ErrorBoundary>
+          <footer className="no-print mt-8 pt-4 border-t border-slate-200/70 text-center text-[11px] text-slate-400 font-medium">
+            Bill-Inventory • Designed and Developed by <span className="text-slate-600 font-semibold">FloZ Tech</span>
+          </footer>
         </main>
       </div>
 
