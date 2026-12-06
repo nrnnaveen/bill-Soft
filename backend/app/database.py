@@ -130,15 +130,25 @@ def init_db():
     inspector = inspect(engine)
 
     with engine.connect() as conn:
+        existing_tables = inspector.get_table_names()
+
+        # Ensure owner_id exists on all multi-tenant business tables
+        for tbl in ("products", "invoices", "stock_movements", "shop_settings"):
+            if tbl in existing_tables:
+                cols = [c["name"] for c in inspector.get_columns(tbl)]
+                if "owner_id" not in cols:
+                    conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN owner_id VARCHAR(64)"))
+                    conn.commit()
+
         # Check shop_settings table
-        if "shop_settings" in inspector.get_table_names():
+        if "shop_settings" in existing_tables:
             columns = [c["name"] for c in inspector.get_columns("shop_settings")]
             if "device_invoice_prefix" not in columns:
                 conn.execute(text("ALTER TABLE shop_settings ADD COLUMN device_invoice_prefix VARCHAR(20) DEFAULT 'INV-DEV1-'"))
                 conn.commit()
 
         # Check invoices table
-        if "invoices" in inspector.get_table_names():
+        if "invoices" in existing_tables:
             columns = [c["name"] for c in inspector.get_columns("invoices")]
             if "discount_amount" not in columns:
                 conn.execute(text("ALTER TABLE invoices ADD COLUMN discount_amount FLOAT DEFAULT 0.0"))

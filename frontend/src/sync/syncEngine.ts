@@ -110,6 +110,16 @@ class SyncEngine {
 
       this.currentStatus.isOnline = true;
 
+      // Do not hit protected /api/sync endpoints without a valid online Bearer token
+      const token = typeof window !== 'undefined' ? localStorage.getItem('shop_billing_auth_token') : null;
+      if (!token || token.startsWith('offline-token-')) {
+        this.currentStatus.state = pendingOutbox.length > 0 ? 'sync-pending' : 'offline';
+        this.currentStatus.errorMessage = 'Sign in online to synchronize with cloud database.';
+        this.notify();
+        this.isSyncing = false;
+        return;
+      }
+
       // If outbox items exist, transition to sync-pending state
       if (pendingOutbox.length > 0) {
         this.currentStatus.state = 'sync-pending';
@@ -272,7 +282,12 @@ class SyncEngine {
     } catch (err: any) {
       console.warn('Sync failed:', err);
       this.currentStatus.state = 'sync-failed';
-      this.currentStatus.errorMessage = err?.message || 'Sync failed. Will retry automatically.';
+      const detail = err?.response?.data?.detail;
+      if (err?.response?.status === 401) {
+        this.currentStatus.errorMessage = 'Session expired. Please sign out and sign in again.';
+      } else {
+        this.currentStatus.errorMessage = detail || err?.message || 'Sync failed. Will retry automatically.';
+      }
       this.notify();
     } finally {
       this.isSyncing = false;
