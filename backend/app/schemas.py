@@ -163,19 +163,19 @@ class InvoiceSummaryOut(BaseModel):
 
 # Shop Settings Schemas
 class ShopSettingsBase(BaseModel):
-    shop_name: str
-    address: str
+    shop_name: str = "Bill-Inventory Shop"
+    address: str = ""
     gstin: Optional[str] = ""
     email: Optional[str] = ""
     contact_no: Optional[str] = ""
-    state: str = "Tamilnadu"
-    state_code: str = "33"
-    invoice_prefix: str = "INV-"
-    device_invoice_prefix: str = "INV-DEV1-"
-    next_invoice_number: int = 1
-    default_terms: str
+    state: Optional[str] = "Tamilnadu"
+    state_code: Optional[str] = "33"
+    invoice_prefix: Optional[str] = "INV-"
+    device_invoice_prefix: Optional[str] = "INV-DEV1-"
+    next_invoice_number: Optional[int] = 1
+    default_terms: Optional[str] = ""
     seal_image_path: Optional[str] = None
-    default_is_gst: bool = True
+    default_is_gst: Optional[bool] = True
 
 
 class ShopSettingsUpdate(BaseModel):

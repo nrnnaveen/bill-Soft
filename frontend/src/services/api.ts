@@ -48,7 +48,7 @@ export function isBackendUnavailableError(err: any): boolean {
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
-  timeout: 15000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -468,7 +468,7 @@ export const api = {
 
   async healthCheck(): Promise<boolean> {
     try {
-      const res = await apiClient.get('/health', { timeout: 5000 });
+      const res = await apiClient.get('/health', { timeout: 10000 });
       return (
         res.status === 200 &&
         res.data &&
