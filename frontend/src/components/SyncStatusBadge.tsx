@@ -4,7 +4,7 @@ import { Wifi, WifiOff, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-re
 import { ConflictModal } from './ConflictModal';
 
 export const SyncStatusBadge: React.FC = () => {
-  const { state, isOnline, pendingCount, conflictCount, triggerSync } = useSync();
+  const { state, pendingCount, conflictCount, errorMessage, triggerSync } = useSync();
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
 
@@ -55,7 +55,7 @@ export const SyncStatusBadge: React.FC = () => {
         {state === 'sync-failed' && (
           <button
             onClick={handleManualSync}
-            title="Last synchronization attempt failed. Click to retry now."
+            title={errorMessage || 'Last synchronization attempt failed. Click to retry now.'}
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors shadow-sm"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />

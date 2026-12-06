@@ -158,6 +158,18 @@ def init_db():
                 conn.execute(text("ALTER TABLE invoices ADD COLUMN device_id VARCHAR(50)"))
             conn.commit()
 
+        # Ensure PostgreSQL SERIAL sequences are synchronized with MAX(id)
+        if engine.dialect.name == "postgresql":
+            for tbl in ("shop_settings", "products", "invoices", "stock_movements", "users"):
+                if tbl in existing_tables:
+                    conn.execute(
+                        text(
+                            f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), "
+                            f"COALESCE((SELECT MAX(id) FROM {tbl}), 1), true)"
+                        )
+                    )
+            conn.commit()
+
 def get_db():
     db = SessionLocal()
     try:

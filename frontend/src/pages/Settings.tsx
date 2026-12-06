@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { api, ShopSettings, resolveApiBase, setApiBase, isBackendUnavailableError } from '../services/api';
+import { api, ShopSettings, isBackendUnavailableError } from '../services/api';
 import { authService, AuthUser } from '../services/authService';
 import { printerManager } from '../printing/adapters/printerManager';
 import {
@@ -23,7 +23,6 @@ import {
   RefreshCw,
   Smartphone,
   Info,
-  Server,
   Wifi,
   Lock,
   LogOut,
@@ -63,10 +62,6 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated,
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSeal, setIsUploadingSeal] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-
-  // Server Sync URL state
-  const [serverUrl, setServerUrl] = useState(() => resolveApiBase());
-  const [isTestingServer, setIsTestingServer] = useState(false);
 
   // Change Password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -252,27 +247,6 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated,
       setErrorMessage('Sync failed: ' + err.message);
     } finally {
       setIsSyncing(false);
-    }
-  };
-
-  const handleSaveAndTestServer = async () => {
-    setIsTestingServer(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    try {
-      setApiBase(serverUrl);
-      const alive = await api.healthCheck();
-      if (alive) {
-        await syncEngine.syncNow();
-        setSuccessMessage('Connected to backend server and synced successfully!');
-        setTimeout(() => setSuccessMessage(null), 4000);
-      } else {
-        setErrorMessage('Server URL saved, but server is currently unreachable. App continues in Offline Mode.');
-      }
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Could not reach server.');
-    } finally {
-      setIsTestingServer(false);
     }
   };
 
@@ -940,36 +914,6 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onSettingsUpdated,
             })}
           </div>
         )}
-      </div>
-
-      {/* Section 5: Cloud Backend Server URL (For Mobile APK & Multi-Device Sync) */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-            <Server className="w-4 h-4 text-indigo-600" /> Backend Server &amp; Database Sync
-          </h3>
-        </div>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          Configure your FastAPI + Supabase backend URL to synchronize bills, products, and stock across devices. Leave default if using standalone offline mode on this phone.
-        </p>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="url"
-            value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
-            placeholder="https://your-api.onrender.com/api"
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={isTestingServer}
-            onClick={handleSaveAndTestServer}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-all active:scale-95"
-          >
-            <Wifi className="w-4 h-4" />
-            {isTestingServer ? 'Connecting...' : 'Save & Test Sync'}
-          </button>
-        </div>
       </div>
 
       {/* Section 5: Account & Security */}

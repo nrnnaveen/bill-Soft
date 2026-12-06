@@ -142,7 +142,7 @@ const AppContent: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100/70 flex text-slate-800 antialiased font-sans">
+    <div className="min-h-screen bg-slate-100/70 flex text-slate-800 antialiased font-sans overflow-x-hidden">
       {/* Synchronized Sidebar Navigation */}
       <Sidebar
         currentPage={currentPage}
@@ -158,13 +158,13 @@ const AppContent: React.FC = () => {
 
       {/* Main Content Area: Synchronized with sidebar width so the window fluidly adjusts without any content overlap */}
       <div 
-        className={`flex-1 flex flex-col min-w-0 overflow-y-auto h-screen transition-[padding] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] ${
+        className={`flex-1 flex flex-col min-w-0 overflow-y-auto overflow-x-hidden h-screen transition-[padding] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] ${
           isSidebarOpen ? 'lg:pl-[260px]' : 'lg:pl-[72px]'
         } ${activeInvoiceForPrint ? 'print:hidden' : ''}`}
       >
         {/* Top Navbar */}
-        <header className="no-print h-14 sm:h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-20 shadow-xs safe-top">
-          <div className="flex items-center gap-3">
+        <header className="no-print h-14 sm:h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20 shadow-xs safe-top">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(true)}
@@ -185,8 +185,8 @@ const AppContent: React.FC = () => {
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2.5">
-              <span className="text-base font-bold text-slate-900 tracking-tight">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
                 {PAGE_TITLES[currentPage]}
               </span>
               <span className="hidden sm:inline-block text-slate-300 font-normal">|</span>
@@ -196,7 +196,7 @@ const AppContent: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-shrink-0">
             {/* Real-time Connectivity & Sync Status Indicator */}
             <SyncStatusBadge />
           </div>
