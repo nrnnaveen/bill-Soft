@@ -10,13 +10,8 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
-  Server,
-  ChevronDown,
-  ChevronUp,
-  Wifi,
 } from 'lucide-react';
 import { authService, AuthUser } from '../services/authService';
-import { api, resolveApiBase, setApiBase } from '../services/api';
 
 interface AuthProps {
   shopName?: string;
@@ -42,43 +37,10 @@ export const Auth: React.FC<AuthProps> = ({ shopName, onAuthenticated }) => {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  // Optional Server URL config for Mobile APK
-  const [showServerConfig, setShowServerConfig] = useState(false);
-  const [serverUrl, setServerUrl] = useState(() => resolveApiBase());
-  const [serverTestStatus, setServerTestStatus] = useState<{
-    type: 'success' | 'error';
-    msg: string;
-  } | null>(null);
-  const [isTestingServer, setIsTestingServer] = useState(false);
-
   const switchMode = (nextMode: 'login' | 'register' | 'reset') => {
     setMode(nextMode);
     setError(null);
     setInfoMsg(null);
-  };
-
-  const handleTestServer = async () => {
-    setIsTestingServer(true);
-    setServerTestStatus(null);
-    try {
-      setApiBase(serverUrl);
-      const alive = await api.healthCheck();
-      if (alive) {
-        setServerTestStatus({ type: 'success', msg: 'Connected to backend server!' });
-      } else {
-        setServerTestStatus({
-          type: 'error',
-          msg: 'Server not reachable. App will work in Offline / Local Mode.',
-        });
-      }
-    } catch {
-      setServerTestStatus({
-        type: 'error',
-        msg: 'Could not reach server. App will work in Offline / Local Mode.',
-      });
-    } finally {
-      setIsTestingServer(false);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -432,67 +394,6 @@ export const Auth: React.FC<AuthProps> = ({ shopName, onAuthenticated }) => {
               )}
             </button>
           </form>
-
-          {/* Optional Server Connection Settings for Mobile APK */}
-          <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3">
-            <button
-              type="button"
-              onClick={() => setShowServerConfig(!showServerConfig)}
-              className="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-indigo-700"
-            >
-              <span className="flex items-center gap-1.5">
-                <Server className="w-3.5 h-3.5 text-indigo-500" />
-                Backend Server Sync URL (Optional)
-              </span>
-              {showServerConfig ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
-
-            {showServerConfig && (
-              <div className="mt-3 space-y-2.5 pt-2 border-t border-slate-200/70">
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Enter your hosted API URL (e.g. <code>https://your-api.onrender.com/api</code>) to sync with Supabase, or leave as-is to use Offline Local Mode.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={serverUrl}
-                    onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder="https://your-backend.com/api"
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleTestServer}
-                    disabled={isTestingServer}
-                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
-                  >
-                    <Wifi className="w-3.5 h-3.5" />
-                    {isTestingServer ? 'Testing...' : 'Test'}
-                  </button>
-                </div>
-                {serverTestStatus && (
-                  <div
-                    className={`p-2 rounded-lg text-[11px] flex items-center gap-1.5 font-medium ${
-                      serverTestStatus.type === 'success'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200'
-                    }`}
-                  >
-                    {serverTestStatus.type === 'success' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    )}
-                    <span>{serverTestStatus.msg}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>
